@@ -1,4 +1,10 @@
-const releaseURL = "https://github.com/cynicalight/NeoRead/releases";
+export const upstreamReleaseURL =
+  "https://github.com/cynicalight/NeoRead/releases";
+export const ginReleaseURL =
+  "https://github.com/magicconch0106/NeoRead-Gin-Releases/releases";
+export const isGinChannel = (version: string) => version.includes("-gin.");
+export const releaseURLForVersion = (version: string) =>
+  isGinChannel(version) ? ginReleaseURL : upstreamReleaseURL;
 export const day = 24 * 60 * 60 * 1000;
 export const retryDelay = 60 * 60 * 1000;
 
@@ -11,7 +17,7 @@ export interface ReleaseUpdate {
   installer: string;
   downloadURL: string;
   checksumURL: string;
-  // macOS app archive for Squirrel.Mac in-place updates. Older releases lack it.
+  // macOS app archive for in-place updates. Older releases lack it.
   archive?: { installer: string; downloadURL: string };
 }
 export type UpdateResult =
@@ -19,22 +25,35 @@ export type UpdateResult =
   | { status: "pending" }
   | { status: "available"; update: ReleaseUpdate };
 
-function versionParts(value: string): bigint[] {
+function versionParts(value: string): { core: bigint[]; suffix: string; gin?: bigint } {
   const match =
     /^(?:v)?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/.exec(
       value,
     );
   if (!match) throw new Error("版本号格式无效");
-  return match.slice(1, 4).map(BigInt);
+  const suffix = match[4] ?? "";
+  const ginMatch = /^gin\.(0|[1-9]\d*)$/.exec(suffix);
+  return {
+    core: match.slice(1, 4).map(BigInt),
+    suffix,
+    gin: ginMatch ? BigInt(ginMatch[1]) : undefined,
+  };
 }
 export function newerRelease(candidate: string, installed: string): boolean {
   const next = versionParts(candidate);
   const current = versionParts(installed);
   for (let i = 0; i < 3; i++) {
-    if (next[i] !== current[i]) return next[i] > current[i];
+    if (next.core[i] !== current.core[i]) return next.core[i] > current.core[i];
   }
-  // Only stable releases are offered. A stable version supersedes its prerelease.
-  return installed.includes("-") && !candidate.includes("-");
+  if (next.gin !== undefined && current.gin !== undefined) {
+    return next.gin > current.gin;
+  }
+  if (current.gin !== undefined) {
+    // A Gin personal build on the same base version is superseded only by a higher -gin.N build.
+    return false;
+  }
+  // Only stable releases are offered on upstream channel. A stable version supersedes its prerelease.
+  return !!current.suffix && !next.suffix;
 }
 export function checkDue(state: UpdateState, now: number): boolean {
   const elapsed = (timestamp: number | undefined, interval: number) =>
@@ -61,13 +80,19 @@ export function selectRelease(
   arch: string,
   checksums = "",
 ): UpdateResult {
+  const gin = isGinChannel(installed);
+  const baseReleaseURL = releaseURLForVersion(installed);
   const release = record(value);
-  if (release.draft === true || release.prerelease === true)
+  if (release.draft === true || (!gin && release.prerelease === true))
     throw new Error("更新信息不是正式发布版本");
   if (typeof release.tag_name !== "string") throw new Error("缺少发布版本号");
   const tag = release.tag_name;
-  // Stable channel; never offer pre-releases even if incorrectly marked on GitHub.
-  if (!/^v\d+\.\d+\.\d+$/.test(tag)) throw new Error("发布版本号格式无效");
+  const validTag = gin
+    ? /^v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-gin\.(?:0|[1-9]\d*))?$/.test(
+        tag,
+      )
+    : /^v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/.test(tag);
+  if (!validTag) throw new Error("发布版本号格式无效");
   if (!newerRelease(tag, installed)) return { status: "current" };
   const target = installerTargets[`${platform}/${arch}`];
   if (!target) throw new Error("当前平台没有官方更新安装包");
@@ -81,7 +106,7 @@ export function selectRelease(
       throw new Error("更新校验清单无效或重复");
     files.add(match[2]);
   }
-  const assetURL = (name: string) => `${releaseURL}/download/${tag}/${name}`;
+  const assetURL = (name: string) => `${baseReleaseURL}/download/${tag}/${name}`;
   // CI uploads the manifest last. A missing platform is not a completed check.
   if (!files.has(installer)) return { status: "pending" };
   const downloadURL = assetURL(installer);
@@ -181,12 +206,13 @@ export class DailyUpdateChecker {
   }
   private async perform(): Promise<UpdateResult> {
     const { state, fetch: request, save } = this.options;
+    const baseReleaseURL = releaseURLForVersion(this.options.version);
     const now = this.options.now?.() ?? Date.now();
     state.lastAttempt = now;
     await save({ ...state });
     // Like electron-updater's public GitHub provider, use the website's JSON
     // response to avoid the anonymous REST API quota shared by an entire IP.
-    const response = await request(`${releaseURL}/latest`, {
+    const response = await request(`${baseReleaseURL}/latest`, {
       headers: { Accept: "application/json" },
       signal: AbortSignal.timeout(20_000),
       redirect: "follow",
@@ -208,9 +234,9 @@ export class DailyUpdateChecker {
         this.options.arch,
       );
       if (result.status === "pending") {
-        // selectRelease has validated the stable tag before it enters this URL.
+        // selectRelease has validated the tag before it enters this URL.
         const manifest = await request(
-          `${releaseURL}/download/${release.tag_name}/SHA256SUMS.txt`,
+          `${baseReleaseURL}/download/${release.tag_name}/SHA256SUMS.txt`,
           {
             signal: AbortSignal.timeout(20_000),
             redirect: "follow", // Release assets redirect to GitHub's CDN.

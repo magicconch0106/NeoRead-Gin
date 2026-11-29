@@ -1,5 +1,6 @@
 import { authorYearReferences } from "./readers/author-year-citations";
 import { figureReferences, tableReferences } from "./readers/figure-references";
+import { theoryAndEquationReferences } from "./readers/theory-references";
 import { createContext } from "react";
 import { toast } from "sonner";
 import type { Link, PhrasingContent, Root, Text } from "mdast";
@@ -43,9 +44,22 @@ export function remarkReadingCitations({ blockId }: { blockId?: string }) {
 }
 function readingParts(value: string, blockId: string) {
   const refs = [
-    ...figureReferences(value).map((f) => ({ ...f, kind: "figure" as const })),
-    ...tableReferences(value).map((t) => ({ ...t, kind: "table" as const })),
-  ].sort((a, b) => a.index - b.index);
+    ...figureReferences(value).map((f) => ({
+      index: f.index,
+      text: f.text,
+      encoded: `figure:${f.label}`,
+    })),
+    ...tableReferences(value).map((t) => ({
+      index: t.index,
+      text: t.text,
+      encoded: `table:${t.label}`,
+    })),
+    ...theoryAndEquationReferences(value).map((th) => ({
+      index: th.index,
+      text: th.text,
+      encoded: th.label,
+    })),
+  ].sort((a, b) => a.index - b.index || b.text.length - a.text.length);
   if (!refs.length) return citationParts(value, blockId);
   const parts: PhrasingContent[] = [];
   let start = 0;
@@ -54,7 +68,7 @@ function readingParts(value: string, blockId: string) {
     const before = value.slice(start, ref.index);
     parts.push(...(citationParts(before, blockId) ?? [text(before)]), {
       type: "link",
-      url: citationHref(blockId, `${ref.kind}:${ref.label}`),
+      url: citationHref(blockId, ref.encoded),
       children: [text(ref.text)],
     });
     start = ref.index + ref.text.length;

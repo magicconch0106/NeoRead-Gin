@@ -37,5 +37,11 @@ export function guideLaunch(
     return preferences.onboarded
       ? { kind: "none" }
       : { kind: "none", save: { ...preferences, onboarded: true } };
+  if (version.includes("-gin.")) {
+    return {
+      kind: "none",
+      save: { ...preferences, onboarded: true, seenVersion: version },
+    };
+  }
   return { kind: "release", items: releaseNotes[version] ?? [] };
 }

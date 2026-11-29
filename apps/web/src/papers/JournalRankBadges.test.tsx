@@ -219,3 +219,61 @@ it("forces only the requested refresh, then reuses cache for another venue", asy
   ).toEqual([false, true, false]);
   await act(async () => root.unmount());
 });
+
+it("renders offline Econ/Mgmt and Chinese CSSCI badges immediately without easyScholar key", async () => {
+  vi.mocked(api.documentJournalRank).mockClear();
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  await act(async () =>
+    root.render(
+      <div>
+        <JournalRankBadges
+          id="aer"
+          venue="The American Economic Review"
+          config={{
+            enabled: true,
+            hasKey: false,
+            filterMode: "include",
+            selected: [],
+            available: [],
+          }}
+          refreshRevision={0}
+        />
+        <JournalRankBadges
+          id="msom"
+          venue="Manufacturing and Service Operations Management"
+          config={null}
+          refreshRevision={0}
+        />
+        <JournalRankBadges
+          id="pbfj"
+          venue="Pacific-Basin Finance Journal"
+          config={null}
+          refreshRevision={0}
+        />
+        <JournalRankBadges
+          id="kygl"
+          venue="《科研管理》"
+          config={null}
+          refreshRevision={0}
+        />
+        <JournalRankBadges
+          id="nber"
+          venue="NBER Working Paper No. 31000"
+          config={null}
+          refreshRevision={0}
+        />
+      </div>,
+    ),
+  );
+  expect(api.documentJournalRank).not.toHaveBeenCalled();
+  expect(host.textContent).toContain("Econ Top 5");
+  expect(host.textContent).toContain("FT50");
+  expect(host.textContent).toContain("ABS 4*");
+  expect(host.textContent).toContain("UTD24");
+  expect(host.textContent).toContain("ABS 2");
+  expect(host.textContent).toContain("基金委 A类");
+  expect(host.textContent).toContain("CSSCI");
+  expect(host.textContent).toContain("NBER WP");
+  await act(async () => root.unmount());
+});

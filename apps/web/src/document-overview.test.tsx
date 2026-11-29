@@ -132,3 +132,20 @@ it.each(["complete", "partial"] as const)(
     expect(document.body.textContent).toContain("文档概要");
   },
 );
+
+it("parses structured Econ/Mgmt 【heading】 summary sections cleanly", async () => {
+  vi.mocked(api.documentOverview).mockResolvedValue({
+    ...overview,
+    content: {
+      ...overview.content!,
+      summary:
+        "【研究问题与边际贡献】考察地方政策试点对制度创新的因果效应。【识别策略与内生性处理】基于多期 DID 与随机试点外生冲击，控制地市与年份双向固定效应，标准误聚类于省份层面。",
+    },
+  });
+  await act(async () =>
+    root.render(<DocumentOverviewDialog document={doc} onClose={close} />),
+  );
+  expect(document.body.textContent).toContain("【研究问题与边际贡献】");
+  expect(document.body.textContent).toContain("【识别策略与内生性处理】");
+  expect(document.body.textContent).toContain("经管精读结构化卡片");
+});

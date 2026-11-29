@@ -1,6 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import { api } from "@neoread/api";
+import { matchEconJournalBadges } from "./econ-journal-ranks";
 import { isPreprintVenueOrDOI } from "./working-paper-metadata";
 import type {
   JournalRankBadge,
@@ -11,6 +12,23 @@ import { Button } from "@neoread/ui/components/button";
 
 function tone(badge: JournalRankBadge) {
   const value = badge.value.trim().toUpperCase();
+  if (
+    ["econ_top5", "fin_top3", "cn_top", "utd24", "ft50"].includes(badge.key)
+  ) {
+    return "high";
+  }
+  if (badge.key === "abs") {
+    return value === "4*" || value === "4"
+      ? "high"
+      : value === "3"
+        ? "mid"
+        : "low";
+  }
+  if (badge.key === "nsfc") {
+    return value.startsWith("A") ? "high" : "mid";
+  }
+  if (badge.key === "cssci") return "mid";
+  if (badge.key === "preprint") return "neutral";
   if (/\bQ1\b|(?:^|\D)1区|^A\+?$|^T1$/.test(value)) return "high";
   if (/\bQ2\b|(?:^|\D)2区|^B$|^T2$/.test(value)) return "mid";
   if (/\bQ3\b|(?:^|\D)3区|^C$|^T3$/.test(value)) return "low";
@@ -40,6 +58,11 @@ export function JournalRankBadges({
   const [retry, setRetry] = useState(0);
   const [visibleCount, setVisibleCount] = useState(Infinity);
   const lastRefresh = useRef({ refreshRevision, retry });
+  const enabled = config ? config.enabled : true;
+  const offlineBadges = useMemo(
+    () => (enabled ? matchEconJournalBadges(venue) : []),
+    [enabled, venue],
+  );
   useEffect(() => {
     const force =
       refreshRevision !== lastRefresh.current.refreshRevision ||
@@ -82,12 +105,13 @@ export function JournalRankBadges({
       observer?.disconnect();
     };
   }, [id, venue, config?.enabled, config?.hasKey, refreshRevision, retry]);
-  const badges =
+  const remoteBadges =
     result?.badges.filter((badge) =>
       config?.filterMode === "exclude"
         ? !config.selected.includes(badge.key)
         : !!config?.selected.includes(badge.key),
     ) || [];
+  const badges = [...offlineBadges, ...remoteBadges];
   useLayoutEffect(() => {
     const container = ref.current;
     if (!container) return;
@@ -114,31 +138,36 @@ export function JournalRankBadges({
     const observer = new ResizeObserver(measure);
     observer.observe(container);
     return () => observer.disconnect();
-  }, [result, config?.filterMode, config?.selected]);
-  if (!config?.enabled || !config.hasKey || !venue.trim()) return null;
+  }, [offlineBadges, result, config?.filterMode, config?.selected]);
+  if (!enabled || !venue.trim()) return null;
+  if (offlineBadges.length === 0 && !config?.hasKey) return null;
   return (
     <div className="journal-rank-badges" ref={ref} data-row-action>
-      {badges.map((badge, index) => (
-        <span
-          className="journal-rank-badge"
-          data-tone={tone(badge)}
-          data-hidden={index >= visibleCount || undefined}
-          key={`${badge.key}:${badge.subject}:${index}`}
-          title={[badge.name, badge.subject, badge.value, badge.year]
-            .filter(Boolean)
-            .join(" · ")}
-        >
-          {badge.name}
-          {badge.subject ? ` ${badge.subject}` : ""} {badge.value}
-          {badge.year ? ` · ${badge.year}` : ""}
-        </span>
-      ))}
-      {error && (
+      {badges.map((badge, index) => {
+        const text = [badge.name, badge.subject, badge.value]
+          .filter(Boolean)
+          .join(" ");
+        return (
+          <span
+            className="journal-rank-badge"
+            data-tone={tone(badge)}
+            data-hidden={index >= visibleCount || undefined}
+            key={`${badge.key}:${badge.subject}:${badge.value}:${index}`}
+            title={[badge.name, badge.subject, badge.value, badge.year]
+              .filter(Boolean)
+              .join(" · ")}
+          >
+            {text}
+            {badge.year ? ` · ${badge.year}` : ""}
+          </span>
+        );
+      })}
+      {error && offlineBadges.length === 0 && (
         <span className="journal-rank-error" title={error}>
           {error}
         </span>
       )}
-      {(result || error) && (
+      {(result || (error && offlineBadges.length === 0)) && (
         <Button
           size="icon-xs"
           variant="ghost"

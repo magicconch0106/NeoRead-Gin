@@ -173,6 +173,7 @@ export interface FigureOrTablePreviewRegion {
   bounds: PDFBlock["bounds"];
   title: string;
   captionText?: string;
+  imageBlockIds?: string[];
 }
 
 function unionPaddedBounds(
@@ -293,12 +294,18 @@ export function figurePreviewRegion(
     }
   }
 
+  const imageBlockIds = [...regionItems]
+    .filter((b) => !!b.image)
+    .map((b) => b.id)
+    .slice(0, 4);
+
   return {
     target,
     page,
     bounds: unionPaddedBounds([...regionItems]),
     title: `图 ${displayRefLabel(label)} · 第 ${page} 页`,
     captionText: (captionBlock?.caption || captionBlock?.text || target.caption || "").trim() || undefined,
+    imageBlockIds: imageBlockIds.length ? imageBlockIds : undefined,
   };
 }
 
@@ -341,11 +348,17 @@ export function tablePreviewRegion(
     }
   }
 
+  const imageBlockIds = [...regionItems]
+    .filter((b) => !!b.image)
+    .map((b) => b.id)
+    .slice(0, 4);
+
   return {
     target,
     page,
     bounds: unionPaddedBounds([...regionItems]),
     title: `表 ${displayRefLabel(label)} · 第 ${page} 页`,
     captionText: (captionBlock?.caption || captionBlock?.text || target.caption || "").trim() || undefined,
+    imageBlockIds: imageBlockIds.length ? imageBlockIds : undefined,
   };
 }

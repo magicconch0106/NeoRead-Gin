@@ -288,6 +288,9 @@ export class PDFLinkPreview {
         ratio: cropW / cropH,
         title: options.title,
         captionText: options.captionText,
+        previewKind: options.previewKind,
+        targetBlockId: options.targetBlockId,
+        imageBlockIds: options.imageBlockIds,
         autoPin: options.autoPin,
         location: options.location ?? {
           type: "pdf",

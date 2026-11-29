@@ -25,6 +25,12 @@ describe("release boundaries", () => {
     expect(newerRelease("v0.2.0", "0.2.0-beta.1")).toBe(true);
     expect(newerRelease("v0.2.0", "0.2.0")).toBe(false);
     expect(newerRelease("v0.2.0", "1.0.0")).toBe(false);
+    expect(newerRelease("v0.10.1-gin.8", "0.10.1-gin.7")).toBe(true);
+    expect(newerRelease("v0.10.1-gin.10", "0.10.1-gin.9")).toBe(true);
+    expect(newerRelease("v0.10.1-gin.7", "0.10.1-gin.7")).toBe(false);
+    expect(newerRelease("v0.10.1-gin.6", "0.10.1-gin.7")).toBe(false);
+    expect(newerRelease("v0.10.1", "0.10.1-gin.7")).toBe(false);
+    expect(newerRelease("v0.11.0-gin.1", "0.10.1-gin.7")).toBe(true);
     expect(() => newerRelease("garbage", "0.1.0")).toThrow();
   });
   it.each([
@@ -358,4 +364,51 @@ describe("update check failures", () => {
       expect(state).toEqual({ lastAttempt: day });
     },
   );
+});
+
+describe("Gin personal release channel (Scheme B)", () => {
+  it("queries the public Gin releases repository and selects -gin.N archives", async () => {
+    const ginManifest = checksums(
+      "NeoRead-0.10.1-gin.8-mac-arm64.dmg",
+      "NeoRead-0.10.1-gin.8-mac-arm64.zip",
+      "NeoRead-0.10.1-gin.8-win-x64.exe",
+    );
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(
+        Response.json({ tag_name: "v0.10.1-gin.8", prerelease: false }),
+      )
+      .mockResolvedValueOnce(new Response(ginManifest));
+    const checker = new DailyUpdateChecker({
+      version: "0.10.1-gin.7",
+      platform: "darwin",
+      arch: "arm64",
+      state: {},
+      save: async () => {},
+      fetch,
+      now: () => day,
+    });
+    const res = await checker.check();
+    expect(fetch).toHaveBeenNthCalledWith(
+      1,
+      "https://github.com/magicconch0106/NeoRead-Gin-Releases/releases/latest",
+      expect.any(Object),
+    );
+    expect(res).toEqual({
+      status: "available",
+      update: {
+        version: "0.10.1-gin.8",
+        installer: "NeoRead-0.10.1-gin.8-mac-arm64.dmg",
+        downloadURL:
+          "https://github.com/magicconch0106/NeoRead-Gin-Releases/releases/download/v0.10.1-gin.8/NeoRead-0.10.1-gin.8-mac-arm64.dmg",
+        checksumURL:
+          "https://github.com/magicconch0106/NeoRead-Gin-Releases/releases/download/v0.10.1-gin.8/SHA256SUMS.txt",
+        archive: {
+          installer: "NeoRead-0.10.1-gin.8-mac-arm64.zip",
+          downloadURL:
+            "https://github.com/magicconch0106/NeoRead-Gin-Releases/releases/download/v0.10.1-gin.8/NeoRead-0.10.1-gin.8-mac-arm64.zip",
+        },
+      },
+    });
+  });
 });

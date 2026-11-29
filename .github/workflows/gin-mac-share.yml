@@ -10,7 +10,7 @@ on:
       source-ref:
         description: "Gin tag or branch to package"
         required: true
-        default: "v0.10.1-gin.6"
+        default: "v0.10.1-gin.7"
         type: string
       mac-only:
         description: "Build Apple Silicon macOS installer only"
@@ -92,6 +92,10 @@ jobs:
           path: release/SHA256SUMS.txt
       - name: Publish or update GitHub Release with installers
         if: github.event_name == 'push' || startsWith(inputs.source-ref, 'v')
+        env:
+          PUBLIC_RELEASE_REPO: ${{ vars.RELEASE_REPO || 'magicconch0106/NeoRead-Gin-Releases' }}
+          PUBLIC_RELEASE_TOKEN: ${{ secrets.RELEASE_REPO_TOKEN }}
+          PUBLIC_RELEASE_DEPLOY_KEY: ${{ secrets.RELEASE_DEPLOY_KEY }}
         run: |
           node -e '
             const fs = require("node:fs");
@@ -100,35 +104,63 @@ jobs:
               `## NeoRead ${v}（Gin 个人版）`,
               "",
               "### 本次更新重点",
-              "- **新增无干扰「逐段对照」单栏阅读模式（PDF / EPUB 通用）**：在顶部切换「仅原文 / 原文译文 / 逐段对照 / 仅译文」，单栏交替呈现一段原文与一段译文，去除段落悬浮框与悬浮按钮；支持单栏「适配页面与文字」缩放，完整保留原文多子图组合与图表并支持点击放大，原文段与译文段均可直接划词批注。",
-              "- **文末图表「角落小窗悬浮对照」与经济学 `(Author, Year)` 文献引用定位**：点击正文或译文中的图表编号（`Figure 2`、`Table 1`、`Figure A.9`、`表 A.27`）或作者年份引用（`Hayek 1978`、`North et al. 1990`、`Sun和Abraham（2021）`），直接在右下角弹出可移动、缩放、调大小的非模态原图/原表或参考文献悬浮小窗，边读正文边对照图表。",
-              "- **精准识别 Working Paper 等预印本的作者、年份与出处**：针对无 DOI/arXiv 的工作论文（LaTeX 初稿、NBER、SSRN、CEPR、IZA 等预印本），自动从首页版面、作者单位脚注与 PDF 元信息中精准提取多位作者顺序、最新修订年份与 `Working Paper` 出处。",
-              "- **译文 PDF 导出支持「纯中文译文」与「逐段原文+译文」双版式**：既可导出不含任何英文原文的纯中文单栏 PDF，也可导出逐段中英对照单栏 PDF，均完整保留原论文图表、矢量公式、双向批注（高亮/下划线/笔记/AI 问答）与目录书签。",
-              "- **三处快捷导出入口**：阅读界面右上角顶栏「导出」按钮；笔记栏「导出」；论文库与图书库右键菜单。",
+              "- **联网自动检查更新（先提示再下载并原位覆盖重启）**：支持从公开 Release 仓库零配置检查更新，发现新版本后先弹窗提示，点击「立即下载并更新」即自动校验 SHA-256、原位覆盖应用并重新启动（macOS 与 Windows 均免手动覆盖安装）。",
+              "- **内置离线经管权威期刊评级词典与预印本标识**：无需配置第三方密钥即可自动显示 `Econ Top 5`、`Finance Top 3`、`UTD24`、`FT50`、`ABS 4*/4/3/2`、`FMS T1/T2`、`基金委 A/B 类`、`中文顶刊 / CSSCI` 及 `NBER / CEPR / SSRN / IZA` 标识。",
+              "- **经管精读结构化卡片（实证识别 / 理论模型自适应）**：文档概要自动区分实证论文（数据样本、核心变量、DID/IV/RDD 识别策略、基准发现与机制异质性）与理论建模论文（参与人设定、信息结构与时序 Timing、核心均衡命题直觉、比较静态），支持页码直跳与一键写入论文笔记。",
+              "- **理论命题 / 编号公式角落悬浮小窗与图表一键 AI 解读**：点击 `Proposition 1`、`Lemma 2`、`命题 1`、`Equation (4)`、`式 (4)` 等即可弹出右下角非模态悬浮小窗；悬浮小窗顶栏新增「询问 AI 解读」按钮，一键带原图以经管审稿视角解析回归表、动态效应图或核心命题。",
+              "- **界面精简**：折叠终端 CLI 开发者选项、隐藏冗余标签看板并将图书库切换弱化至侧栏底部辅助区，完整保留 Word/WPS 引用插件与原有主题字体配色。",
               "",
               "---",
               "",
-              "### 安装包说明（新安装 & 旧版更新通用）",
+              "### 安装包说明（新安装 & 旧版手动覆盖通用）",
               "",
               "| 平台 | 安装包文件 | 说明 |",
               "| :--- | :--- | :--- |",
-              `| **macOS（Apple Silicon M 系列）** | \`NeoRead-${v}-mac-arm64.dmg\` | 新装与覆盖升级通用 |`,
-              `| **Windows（64 位 x64）** | \`NeoRead-${v}-win-x64.exe\` | 新装与覆盖升级通用 |`,
-              "",
-              "#### 1. 之前安装过旧版的用户（更新升级，数据 100% 保留）",
-              "- **切勿删除书库或配置目录**，也无需先卸载旧版；所有文献、已保存译文、高亮批注、论文笔记、AI 对话、API 与代理配置均自动继承。",
-              "- **macOS 升级**：先完全退出正在运行的 NeoRead → 打开 `.dmg` → 将 `NeoRead.app` 拖入 `Applications`（应用程序）并点击 **「替换」**（若曾手动将旧版改名为 `NeoReader.app`，请删除旧副本保留新 `NeoRead.app`）→ 若首次打开提示“未验证开发者”，前往 **系统设置 → 隐私与安全性 → 仍要打开**（或终端运行 `xattr -cr /Applications/NeoRead.app`）。",
-              "- **Windows 升级**：先完全退出正在运行的 NeoRead → 直接双击运行 `.exe` 安装包 → 保持原安装路径完成覆盖安装即可。",
-              "",
-              "#### 2. 从未安装过的新用户（首次安装）",
-              "- **macOS 新装**：双击打开 `.dmg` → 将 `NeoRead.app` 拖入 `Applications` → 首次启动若遇系统安全提示，在 **系统设置 → 隐私与安全性** 点击 **仍要打开** → 启动后自动创建本地书库并开启新手引导。",
-              "- **Windows 新装**：双击运行 `.exe`（若遇 SmartScreen 提示，点击 **更多信息 → 仍要运行**）→ 选择安装位置完成安装 → 自动创建桌面/开始菜单快捷方式并注册 PDF/EPUB 打开方式。",
+              `| **macOS（Apple Silicon M 系列）** | \`NeoRead-${v}-mac-arm64.dmg\` / \`.zip\` | 新装用 \`.dmg\`；自动原位更新用 \`.zip\` |`,
+              `| **Windows（64 位 x64）** | \`NeoRead-${v}-win-x64.exe\` | 新装与自动静默更新通用 |`,
             ];
             fs.writeFileSync("release-notes.md", lines.join("\n") + "\n");
           '
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release edit "$TAG" --title "NeoRead ${VERSION}" --notes-file release-notes.md --prerelease
+            gh release edit "$TAG" --title "NeoRead ${VERSION}" --notes-file release-notes.md
           else
-            gh release create "$TAG" --target "$SOURCE_SHA" --title "NeoRead ${VERSION}" --notes-file release-notes.md --prerelease
+            gh release create "$TAG" --target "$SOURCE_SHA" --title "NeoRead ${VERSION}" --notes-file release-notes.md
           fi
           RELEASE_TAG="$TAG" node scripts/release-assets.mjs --upload
+
+          if [ -n "$PUBLIC_RELEASE_TOKEN" ] && [ -n "$PUBLIC_RELEASE_REPO" ]; then
+            echo "Syncing release ${TAG} to public release repository ${PUBLIC_RELEASE_REPO} via token..."
+            export GH_TOKEN="$PUBLIC_RELEASE_TOKEN"
+            export GH_REPO="$PUBLIC_RELEASE_REPO"
+            if gh release view "$TAG" >/dev/null 2>&1; then
+              gh release edit "$TAG" --title "NeoRead ${VERSION}" --notes-file release-notes.md --latest
+            else
+              gh release create "$TAG" --title "NeoRead ${VERSION}" --notes-file release-notes.md --latest
+            fi
+            RELEASE_TAG="$TAG" node scripts/release-assets.mjs --upload
+          elif [ -n "$PUBLIC_RELEASE_DEPLOY_KEY" ] && [ -n "$PUBLIC_RELEASE_REPO" ]; then
+            echo "Staging release ${TAG} to ${PUBLIC_RELEASE_REPO} via deploy key..."
+            KEY_FILE="$(mktemp)"
+            printf "%s\n" "$PUBLIC_RELEASE_DEPLOY_KEY" > "$KEY_FILE"
+            chmod 600 "$KEY_FILE"
+            export GIT_SSH_COMMAND="ssh -i $KEY_FILE -o StrictHostKeyChecking=accept-new"
+            STAGE_DIR="$(mktemp -d)"
+            git clone --depth 1 "git@github.com:${PUBLIC_RELEASE_REPO}.git" "$STAGE_DIR"
+            mkdir -p "$STAGE_DIR/payload"
+            cp release-notes.md "$STAGE_DIR/payload/release-notes.md"
+            cp release/SHA256SUMS.txt "$STAGE_DIR/payload/SHA256SUMS.txt"
+            for f in release/NeoRead-*; do
+              base="$(basename "$f")"
+              split -b 80m -d -a 3 "$f" "$STAGE_DIR/payload/${base}.part"
+            done
+            (
+              cd "$STAGE_DIR"
+              git checkout -B "staging/${TAG}"
+              git config user.name "github-actions[bot]"
+              git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+              git add payload
+              git commit -m "Stage ${TAG} installers"
+              git push --force origin "staging/${TAG}"
+            )
+            rm -rf "$STAGE_DIR" "$KEY_FILE"
+          fi

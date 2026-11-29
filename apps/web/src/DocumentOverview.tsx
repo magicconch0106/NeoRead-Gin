@@ -1,5 +1,13 @@
-import { useEffect, useState } from "react";
-import { BookOpen, RefreshCw, Square, ArrowUpRight } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import {
+  BookOpen,
+  RefreshCw,
+  Square,
+  ArrowUpRight,
+  Sparkles,
+  NotebookPen,
+  Check,
+} from "lucide-react";
 import type {
   Document,
   DocumentLocation,
@@ -7,6 +15,7 @@ import type {
   OverviewJob,
 } from "@neoread/core";
 import { api } from "@neoread/api";
+import { Badge } from "@neoread/ui/components/badge";
 import { Button } from "@neoread/ui/components/button";
 import {
   Dialog,
@@ -15,6 +24,13 @@ import {
   DialogTitle,
   DialogDescription,
 } from "@neoread/ui/components/dialog";
+import {
+  generateEconReadingCard,
+  loadSavedEconCardFromSession,
+  parseStructuredSummary,
+  saveEconCardToDocumentNote,
+  type EconReadingCardData,
+} from "./econ-overview";
 
 const labels: Record<OverviewJob["status"], string> = {
   missing: "尚未生成概要",
@@ -104,6 +120,62 @@ export function DocumentOverviewDialog({
   const [data, setData] = useState<DocumentOverview | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [econCard, setEconCard] = useState<EconReadingCardData | null>(null);
+  const [econBusy, setEconBusy] = useState(false);
+  const [econProgress, setEconProgress] = useState("");
+  const [econError, setEconError] = useState("");
+  const [noteSaved, setNoteSaved] = useState(false);
+  const econAbort = useRef<AbortController | null>(null);
+  useEffect(() => {
+    setEconCard(null);
+    setEconError("");
+    setEconProgress("");
+    setNoteSaved(false);
+    econAbort.current?.abort();
+    if (!doc) return;
+    let active = true;
+    void loadSavedEconCardFromSession(doc.id).then((saved) => {
+      if (active && saved) setEconCard(saved);
+    });
+    return () => {
+      active = false;
+      econAbort.current?.abort();
+    };
+  }, [doc?.id]);
+  const runEconCard = async () => {
+    if (!doc || econBusy) return;
+    const controller = new AbortController();
+    econAbort.current = controller;
+    setEconBusy(true);
+    setEconError("");
+    setNoteSaved(false);
+    setEconProgress("正在读取原文结构…");
+    try {
+      const card = await generateEconReadingCard(
+        doc,
+        controller.signal,
+        setEconProgress,
+      );
+      if (!controller.signal.aborted) setEconCard(card);
+    } catch (e) {
+      if (!controller.signal.aborted) {
+        setEconError((e as Error).message || "生成经管精读卡片失败");
+      }
+    } finally {
+      if (econAbort.current === controller) econAbort.current = null;
+      setEconBusy(false);
+      setEconProgress("");
+    }
+  };
+  const saveCardNote = async () => {
+    if (!doc || !econCard) return;
+    try {
+      await saveEconCardToDocumentNote(doc, econCard);
+      setNoteSaved(true);
+    } catch (e) {
+      setEconError((e as Error).message || "保存至论文笔记失败");
+    }
+  };
   useEffect(() => {
     if (!doc) return;
     let stopped = false;
@@ -282,9 +354,30 @@ export function DocumentOverviewDialog({
             )}
             {content && (
               <div className="space-y-5">
-                <p className="whitespace-pre-wrap text-sm leading-7">
-                  {content.summary}
-                </p>
+                {(() => {
+                  const blocks = parseStructuredSummary(content.summary);
+                  return blocks.length > 1 || blocks[0]?.heading ? (
+                    <div className="space-y-3">
+                      {blocks.map((block, idx) => (
+                        <div
+                          key={idx}
+                          className="rounded-md border bg-muted/20 p-3 text-sm leading-7"
+                        >
+                          {block.heading && (
+                            <h4 className="mb-1 text-xs font-semibold tracking-wide text-foreground/90">
+                              【{block.heading}】
+                            </h4>
+                          )}
+                          <p className="whitespace-pre-wrap">{block.body}</p>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="whitespace-pre-wrap text-sm leading-7">
+                      {content.summary}
+                    </p>
+                  );
+                })()}
                 {points("主要内容", content.findings)}
                 {points("限制与适用条件", content.limitations)}
                 {content.terms.length > 0 && (
@@ -297,6 +390,112 @@ export function DocumentOverviewDialog({
                 )}
               </div>
             )}
+            <section className="space-y-3 border-t pt-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Sparkles className="size-4 text-muted-foreground" />
+                  <h3 className="text-sm font-medium">经管精读结构化卡片</h3>
+                  {econCard && (
+                    <Badge variant="secondary">{econCard.paradigmLabel}</Badge>
+                  )}
+                </div>
+                <div className="flex items-center gap-2">
+                  {econCard && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => void saveCardNote()}
+                      disabled={noteSaved}
+                    >
+                      {noteSaved ? <Check /> : <NotebookPen />}
+                      {noteSaved ? "已写入论文笔记" : "写入论文笔记"}
+                    </Button>
+                  )}
+                  {econBusy ? (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => econAbort.current?.abort()}
+                    >
+                      <Square />
+                      停止精读卡
+                    </Button>
+                  ) : (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => void runEconCard()}
+                    >
+                      <Sparkles />
+                      {econCard ? "刷新精读卡" : "生成经管精读卡"}
+                    </Button>
+                  )}
+                </div>
+              </div>
+              {!econCard && !econBusy && !econError && (
+                <p className="text-xs leading-5 text-muted-foreground">
+                  自动识别实证研究（数据样本 / 核心变量 / DID·IV·RDD 识别策略 /
+                  基准结论与机制异质性）或理论建模（参与人与环境 / 信息结构与时序
+                  Timing / 核心均衡命题直觉 / 比较静态），生成审稿级精读卡片。
+                </p>
+              )}
+              {econBusy && (
+                <p role="status" className="text-xs text-muted-foreground">
+                  {econProgress || "正在生成经管精读结构化卡片…"}
+                </p>
+              )}
+              {econError && (
+                <p role="alert" className="text-xs text-destructive">
+                  {econError}
+                </p>
+              )}
+              {econCard && (
+                <div className="space-y-3">
+                  {econCard.oneLineTakeaway && (
+                    <div className="rounded-md border bg-muted/30 px-3 py-2.5 text-sm leading-6 font-medium">
+                      {econCard.oneLineTakeaway}
+                    </div>
+                  )}
+                  <div className="grid gap-3">
+                    {econCard.sections.map((sec, idx) => (
+                      <div
+                        key={idx}
+                        className="rounded-md border p-3 text-sm leading-6"
+                      >
+                        <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+                          <h4 className="text-xs font-semibold text-foreground/90">
+                            {sec.title}
+                          </h4>
+                          {onNavigate &&
+                            doc?.type === "pdf" &&
+                            sec.pages &&
+                            sec.pages.length > 0 && (
+                              <div className="flex flex-wrap gap-1">
+                                {sec.pages.slice(0, 4).map((page) => (
+                                  <Button
+                                    key={page}
+                                    variant="ghost"
+                                    size="xs"
+                                    onClick={() => {
+                                      void onNavigate({ type: "pdf", page });
+                                      onClose();
+                                    }}
+                                  >
+                                    <BookOpen className="size-3" />第 {page} 页
+                                  </Button>
+                                ))}
+                              </div>
+                            )}
+                        </div>
+                        <p className="whitespace-pre-wrap text-muted-foreground">
+                          {sec.body}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </section>
             {data.sections.length > 1 && (
               <section className="space-y-3 border-t pt-4">
                 <h3 className="text-sm font-medium">分段提要</h3>

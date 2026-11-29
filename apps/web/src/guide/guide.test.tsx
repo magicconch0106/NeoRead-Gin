@@ -473,4 +473,18 @@ describe("guide host", () => {
     expect(document.querySelector('[role="dialog"]')).toBeNull();
     expect(api.saveGuidePreferences).not.toHaveBeenCalled();
   });
+
+  it("suppresses the GitHub star release popup on -gin.N personal builds", async () => {
+    vi.mocked(api.guidePreferences).mockResolvedValue({
+      onboarded: true,
+      seenVersion: "0.10.1-gin.6",
+    });
+    await render(true, "0.10.1-gin.7");
+    expect(document.body.textContent).not.toContain("去 GitHub 点 Star");
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(api.saveGuidePreferences).toHaveBeenCalledWith({
+      onboarded: true,
+      seenVersion: "0.10.1-gin.7",
+    });
+  });
 });

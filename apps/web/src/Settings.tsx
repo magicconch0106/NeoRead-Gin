@@ -33,7 +33,6 @@ import type {
   AIConfig,
   AgentModel,
   APIConnection,
-  LibraryMode,
   JournalRankConfig,
   PaperColumn,
   Provider,
@@ -65,7 +64,6 @@ import { HighlightColorsEditor } from "./HighlightColorsEditor";
 import { ProxySettings } from "./ProxySettings";
 import {
   libraryMode,
-  primaryLibraryMode,
   updateLibraryPreferences,
   useReaderStore,
 } from "./store";
@@ -104,15 +102,22 @@ export function Settings({
   const refreshing = useRef(false);
   const [saving, setSaving] = useState(false);
   const [deckOpen, setDeckOpen] = useState(false);
+  const [showCLIAgents, setShowCLIAgents] = useState(() => {
+    try {
+      return localStorage.getItem("neoread.show-cli-agents") === "1";
+    } catch {
+      return false;
+    }
+  });
   // This is a presentation preference, independent of asynchronous detection.
   const [deckFront, setDeckFront] = useState(() => {
     try {
       const saved = localStorage.getItem("neoread.agent-deck-front");
       return saved && ["codex", "claude", "kimi", "api"].includes(saved)
         ? saved
-        : "codex";
+        : "api";
     } catch {
-      return "codex";
+      return "api";
     }
   });
   const rememberCard = (id: string) => {
@@ -634,8 +639,14 @@ export function Settings({
     else cliHint(id);
     return false;
   };
+  const cliVisible =
+    showCLIAgents ||
+    (!!config?.primary && ["codex", "claude", "kimi"].includes(config.primary));
+  const agentOrder = cliVisible
+    ? (["api", "codex", "claude", "kimi"] as const)
+    : (["api"] as const);
   const deckItems: DeckItem[] = [
-    ...(["codex", "claude", "kimi", "api"] as const).map((name): DeckItem => {
+    ...agentOrder.map((name): DeckItem => {
       const capability = config?.capabilities[name];
       const ready = installed(name);
       const selected = config?.primary === name;
@@ -740,39 +751,6 @@ export function Settings({
           </TabsContent>
           <TabsContent value="display" className="settings-panel" keepMounted>
             <section>
-              <div className="flex items-center justify-between gap-3">
-                <h3
-                  id="primary-library-label"
-                  className="shrink-0 text-sm font-medium"
-                >
-                  主要模式
-                </h3>
-                <Tabs
-                  className="min-w-0"
-                  value={primaryLibraryMode(libraryPreferences)}
-                  onValueChange={(value) => {
-                    if (value !== "papers" && value !== "books") return;
-                    void updateLibraryPreferences({ primaryMode: value }).catch(
-                      (error) => toast.error((error as Error).message),
-                    );
-                  }}
-                >
-                  <TabsList
-                    aria-labelledby="primary-library-label"
-                    className="w-full"
-                  >
-                    {(Object.keys(libraryModes) as LibraryMode[]).map(
-                      (mode) => (
-                        <TabsTrigger key={mode} value={mode}>
-                          {libraryModes[mode].label}
-                        </TabsTrigger>
-                      ),
-                    )}
-                  </TabsList>
-                </Tabs>
-              </div>
-            </section>
-            <section>
               <AppearancePicker
                 theme={theme}
                 setTheme={setTheme}
@@ -828,16 +806,16 @@ export function Settings({
               </fieldset>
             </section>
             <section>
-              <h3 className="mb-3 text-sm font-medium">期刊指标</h3>
+              <h3 className="mb-3 text-sm font-medium">期刊权威评级</h3>
               <label className="flex items-center justify-between gap-4 text-sm">
                 <span>
-                  在论文库显示 easyScholar 期刊指标
+                  在论文库显示经管期刊权威评级
                   <span className="block text-xs text-muted-foreground">
-                    默认开启；配置 SecretKey 后按论文出处查询。
+                    默认开启；已内置离线经管权威期刊词典（Econ Top 5 / UTD24 / FT50 / ABS / FMS / CSSCI 权威及预印本系列），无需配置密钥即可自动标注。
                   </span>
                 </span>
                 <Switch
-                  aria-label="在论文库显示 easyScholar 期刊指标"
+                  aria-label="在论文库显示经管期刊权威评级"
                   checked={journalRank?.enabled ?? true}
                   disabled={!journalRank || journalSaving}
                   onCheckedChange={(checked) =>
@@ -846,8 +824,11 @@ export function Settings({
                 />
               </label>
               {journalRank?.enabled && (
-                <>
-                  <div className="mt-4 flex items-center gap-2">
+                <details className="mt-3 rounded-md border p-3 text-xs">
+                  <summary className="cursor-pointer font-medium text-muted-foreground">
+                    可选：配置 easyScholar 密钥补充综合 / 理工科 SCI 指标
+                  </summary>
+                  <div className="mt-3 flex items-center gap-2">
                     <Input
                       type="password"
                       autoComplete="off"
@@ -901,8 +882,8 @@ export function Settings({
                   </div>
                   <p className="mt-2 text-xs text-muted-foreground">
                     {journalRank.filterMode === "include"
-                      ? "勾选要显示的指标。"
-                      : "勾选不想显示的指标。"}
+                      ? "勾选要显示的补充指标。"
+                      : "勾选不想显示的补充指标。"}
                     无数据或超出标题列宽度的标签会省略。
                   </p>
                   <div className="mt-2 grid grid-cols-2 gap-x-4 gap-y-2">
@@ -945,7 +926,7 @@ export function Settings({
                       刷新当前列表的期刊指标
                     </Button>
                   )}
-                </>
+                </details>
               )}
             </section>
           </TabsContent>
@@ -1335,29 +1316,7 @@ export function Settings({
                   </div>
                 </div>
               )}
-              <p className="mt-4 flex gap-2 text-xs leading-5 text-muted-foreground">
-                <CircleHelp className="mt-0.5 size-4 shrink-0" />
-                NeoRead 调用已安装的 CLI，不读取账号凭据，保护您的隐私。
-              </p>
             </section>
-            {config && (
-              <WebSearchSettings
-                value={config.webSearch}
-                disabled={aiModelSaving || (saving && !searchSaving)}
-                onSave={async (webSearch) => {
-                  setSearchSaving(true);
-                  try {
-                    return await saveConfig(
-                      (latest) => ({ ...latest, webSearch }),
-                      false,
-                    );
-                  } finally {
-                    setSearchSaving(false);
-                  }
-                }}
-              />
-            )}
-            <CommandLineSettings open={open} />
             {config && (
               <TranslationPromptSettings
                 value={config.translationPrompt ?? ""}
@@ -1367,6 +1326,60 @@ export function Settings({
                 }
               />
             )}
+            <details className="rounded-md border p-3 text-sm">
+              <summary className="cursor-pointer font-medium text-muted-foreground">
+                开发者与联网检索选项（终端 CLI Agent / 命令行工具）
+              </summary>
+              <div className="mt-3 space-y-4">
+                <label className="flex items-center justify-between gap-4 text-sm">
+                  <span>
+                    在 Agent 卡片中显示终端 CLI（Codex / Claude / Kimi）
+                    <span className="block text-xs text-muted-foreground">
+                      常规阅读只需配置 API Key；仅本地已装 CLI 编程工具时开启。
+                    </span>
+                  </span>
+                  <Switch
+                    aria-label="在 Agent 卡片中显示终端 CLI"
+                    checked={cliVisible}
+                    onCheckedChange={(checked) => {
+                      const next = !!checked;
+                      setShowCLIAgents(next);
+                      try {
+                        localStorage.setItem(
+                          "neoread.show-cli-agents",
+                          next ? "1" : "0",
+                        );
+                      } catch {
+                        /* Storage may be unavailable. */
+                      }
+                      if (!next && deckFront !== "api") rememberCard("api");
+                    }}
+                  />
+                </label>
+                {config && (
+                  <WebSearchSettings
+                    value={config.webSearch}
+                    disabled={aiModelSaving || (saving && !searchSaving)}
+                    onSave={async (webSearch) => {
+                      setSearchSaving(true);
+                      try {
+                        return await saveConfig(
+                          (latest) => ({ ...latest, webSearch }),
+                          false,
+                        );
+                      } finally {
+                        setSearchSaving(false);
+                      }
+                    }}
+                  />
+                )}
+                <CommandLineSettings open={open} />
+                <p className="flex gap-2 text-xs leading-5 text-muted-foreground">
+                  <CircleHelp className="mt-0.5 size-4 shrink-0" />
+                  NeoRead 调用已安装的 CLI，不读取账号凭据，保护您的隐私。
+                </p>
+              </div>
+            </details>
           </TabsContent>
         </Tabs>
       </DialogContent>

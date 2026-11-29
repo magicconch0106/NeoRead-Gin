@@ -11,13 +11,15 @@ const mocks = vi.hoisted(() => ({
   rm: vi.fn(),
   inPlace: vi.fn(),
   stage: vi.fn(),
+  canMacSelfReplace: vi.fn(),
+  prepareMacSelf: vi.fn(),
   quitAndInstall: vi.fn(),
   spawn: vi.fn(),
   app: {
     quit: vi.fn(),
     once: vi.fn(),
     isPackaged: true,
-    getPath: (name: string) =>
+    getPath: (name: string): string =>
       name === "exe"
         ? "/Applications/NeoRead.app/Contents/MacOS/NeoRead"
         : "/test/user-data",
@@ -43,6 +45,10 @@ vi.mock("./update-download", () => ({ downloadUpdate: mocks.download }));
 vi.mock("./mac-squirrel", () => ({
   canUpdateInPlace: mocks.inPlace,
   stageUpdate: mocks.stage,
+}));
+vi.mock("./mac-self-update", () => ({
+  canReplaceMacBundle: mocks.canMacSelfReplace,
+  prepareMacSelfUpdate: mocks.prepareMacSelf,
 }));
 import { startUpdateService } from "./update-service";
 import { day } from "./updates";
@@ -413,23 +419,89 @@ it("does not open the release page after the service stops while showing an erro
   expect(mocks.external).not.toHaveBeenCalled();
 });
 
-it("keeps personal Gin builds on their own update channel", async () => {
+it("prompts first on Gin builds, then downloads and replaces macOS .app in place upon confirmation", async () => {
   const version = vi
     .spyOn(mocks.app, "getVersion")
-    .mockReturnValue("0.10.1-gin.1");
+    .mockReturnValue("0.10.1-gin.7");
+  const getPath = vi
+    .spyOn(mocks.app, "getPath")
+    .mockImplementation((name: string) =>
+      name === "exe"
+        ? "/Applications/NeoReader.app/Contents/MacOS/NeoRead"
+        : "/test/user-data",
+    );
+  const child = { on: vi.fn(), unref: vi.fn() };
+  child.on.mockReturnValue(child);
+  mocks.spawn.mockReturnValue(child);
+  mocks.canMacSelfReplace.mockResolvedValue(true);
+  mocks.prepareMacSelf.mockResolvedValue({
+    scriptPath: "/test/user-data/updates/mac-self-0.10.1-gin.8/apply-mac-update.sh",
+    extractedAppPath: "/test/user-data/updates/mac-self-0.10.1-gin.8/extracted/NeoRead.app",
+    targetBundlePath: "/Applications/NeoReader.app",
+    stageRoot: "/test/user-data/updates/mac-self-0.10.1-gin.8",
+  });
+  mocks.fetch.mockImplementation(async (url: string) =>
+    url.endsWith("/SHA256SUMS.txt")
+      ? new Response(
+          [
+            "NeoRead-0.10.1-gin.8-mac-arm64.dmg",
+            "NeoRead-0.10.1-gin.8-mac-arm64.zip",
+            "NeoRead-0.10.1-gin.8-win-x64.exe",
+          ]
+            .map((name) => `${"b".repeat(64)}  ${name}`)
+            .join("\n"),
+        )
+      : Response.json({ tag_name: "v0.10.1-gin.8" }),
+  );
   try {
     const service = await startUpdateService(window);
     stop = service.stop;
-    await vi.advanceTimersByTimeAsync(day * 2);
-    expect(mocks.fetch).not.toHaveBeenCalled();
-    await service.check();
+
+    // 1. If user clicks "稍后" (response 1), NO download occurs at all (Prompt-First).
+    mocks.dialog.mockResolvedValueOnce({ response: 1 });
+    await vi.advanceTimersByTimeAsync(15_000);
     expect(mocks.dialog).toHaveBeenCalledWith(
       window,
-      expect.objectContaining({ message: "当前为 Gin 个人版" }),
+      expect.objectContaining({
+        message: "发现新版本 NeoRead 0.10.1-gin.8",
+        buttons: ["立即下载并更新", "稍后"],
+      }),
     );
-    expect(mocks.fetch).not.toHaveBeenCalled();
     expect(mocks.download).not.toHaveBeenCalled();
+
+    // 2. When user confirms "立即下载并更新" (response 0), downloads zip, stages atomic replacement, and quits.
+    mocks.dialog.mockResolvedValueOnce({ response: 0 });
+    downloadWithProgress("/test/user-data/updates/dl/NeoRead-0.10.1-gin.8-mac-arm64.zip");
+    await service.check();
+    expect(mocks.download).toHaveBeenCalledWith(
+      expect.objectContaining({
+        installer: "NeoRead-0.10.1-gin.8-mac-arm64.zip",
+      }),
+      "/test/user-data/updates",
+      expect.any(Function),
+      expect.any(Function),
+    );
+    expect(mocks.prepareMacSelf).toHaveBeenCalledWith(
+      "/test/user-data/updates/dl/NeoRead-0.10.1-gin.8-mac-arm64.zip",
+      "/Applications/NeoReader.app",
+      "/test/user-data/updates/mac-self-0.10.1-gin.8",
+    );
+    expect(mocks.app.quit).toHaveBeenCalledTimes(1);
+    expect(mocks.app.once).toHaveBeenCalledWith("quit", expect.any(Function));
+    mocks.app.once.mock.calls[0][1]();
+    expect(mocks.spawn).toHaveBeenCalledWith(
+      "/bin/sh",
+      [
+        "/test/user-data/updates/mac-self-0.10.1-gin.8/apply-mac-update.sh",
+        String(process.pid),
+        "/test/user-data/updates/mac-self-0.10.1-gin.8/extracted/NeoRead.app",
+        "/Applications/NeoReader.app",
+        "/test/user-data/updates/mac-self-0.10.1-gin.8",
+      ],
+      { detached: true, stdio: "ignore" },
+    );
   } finally {
     version.mockRestore();
+    getPath.mockRestore();
   }
 });

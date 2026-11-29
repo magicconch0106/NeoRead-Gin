@@ -64,6 +64,7 @@ import { translationFont } from "../appearance";
 import { selectSentence } from "../readers/sentence-selection";
 import { installCitationHover } from "../readers/citation-hover";
 import { numberedReference } from "../readers/pdf-citations";
+import { resolveTheoryOrEquationRegion } from "../readers/theory-references";
 import "./translation.css";
 
 import { AssistanceControls } from "./AssistanceControls";
@@ -597,6 +598,17 @@ export function PDFReadingView({
               }
             : undefined;
         }
+        if (label.startsWith("theory:") || label.startsWith("equation:")) {
+          const region = resolveTheoryOrEquationRegion(blocks, label, blockId);
+          return region
+            ? {
+                type: "pdf" as const,
+                page: region.page,
+                x: region.bounds.x,
+                y: region.bounds.y,
+              }
+            : undefined;
+        }
         if (label.startsWith("cite:")) {
           return resolveAuthorYearReference(blocks, label)?.location;
         }
@@ -622,6 +634,10 @@ export function PDFReadingView({
             page: region.page,
             bounds: region.bounds,
             title: region.title,
+            captionText: region.captionText,
+            previewKind: "figure",
+            targetBlockId: region.target.id,
+            imageBlockIds: region.imageBlockIds,
             location: {
               type: "pdf",
               page: region.target.page,
@@ -657,11 +673,47 @@ export function PDFReadingView({
             page: region.page,
             bounds: region.bounds,
             title: region.title,
+            captionText: region.captionText,
+            previewKind: "table",
+            targetBlockId: region.target.id,
+            imageBlockIds: region.imageBlockIds,
             location: {
               type: "pdf",
               page: region.target.page,
               x: region.target.bounds.x,
               y: region.target.bounds.y,
+            },
+            autoPin: true,
+          });
+          return;
+        }
+        if (facade.current) events.internalLink?.(facade.current.getLocation());
+        focusBlock(region.target, "translation");
+        return;
+      }
+      if (label.startsWith("theory:") || label.startsWith("equation:")) {
+        const region = resolveTheoryOrEquationRegion(blocks, label, blockId);
+        if (!region) {
+          throw new Error(
+            label.startsWith("equation:")
+              ? `未找到公式 (${label.slice(9).toUpperCase()}) 的原文位置`
+              : `未找到对应命题或定理的原文位置`,
+          );
+        }
+        if (engine?.previewRegion) {
+          await engine.previewRegion({
+            page: region.page,
+            bounds: region.bounds,
+            title: region.title,
+            captionText: region.captionText,
+            previewKind: region.kind,
+            targetBlockId: region.target.id,
+            imageBlockIds: region.imageBlockIds,
+            location: {
+              type: "pdf",
+              page: region.page,
+              x: region.bounds.x,
+              y: region.bounds.y,
             },
             autoPin: true,
           });
@@ -685,6 +737,7 @@ export function PDFReadingView({
             bounds: resolved.bounds,
             title: resolved.title,
             captionText: resolved.entryText,
+            previewKind: "citation",
             location: resolved.location,
             autoPin: true,
             textHint: parsed
@@ -713,6 +766,7 @@ export function PDFReadingView({
             height: Math.min(1 - refY, 0.16),
           },
           title: `参考文献 [${label}] · 第 ${target.page} 页`,
+          previewKind: "citation",
           location: target,
           autoPin: true,
         });

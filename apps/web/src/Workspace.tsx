@@ -951,6 +951,66 @@ export function Workspace({
     setImages((current) => [...current, image]);
     requestAnimationFrame(() => composeInput.current?.focus());
   };
+  const askPreviewAI = (preview: LinkPreview) => {
+    if (sending) {
+      toast.info("请等待当前回答完成");
+      return;
+    }
+    const headerTitle = preview.title || `第 ${preview.page} 页`;
+    const candidateIds = [
+      ...(preview.imageBlockIds ?? []),
+      ...(preview.targetBlockId ? [preview.targetBlockId] : []),
+    ];
+    const seen = new Set<string>();
+    const attachedImages: ImageAttachment[] = [];
+    for (const id of candidateIds) {
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const b = blocks.find((item) => item.id === id);
+      if (b?.image && attachedImages.length < 4) {
+        attachedImages.push({
+          id: b.id,
+          page: b.page,
+          label: b.label,
+          caption: b.caption,
+        });
+      }
+    }
+    const targetBlock = preview.targetBlockId
+      ? blocks.find((item) => item.id === preview.targetBlockId)
+      : undefined;
+    const excerptParts = [
+      preview.captionText?.trim() || "",
+      targetBlock && !targetBlock.image ? targetBlock.text.trim() : "",
+    ].filter(Boolean);
+    const uniqueExcerpt = [...new Set(excerptParts)].join("\n\n");
+    const quoteItems = uniqueExcerpt
+      ? [
+          {
+            text: uniqueExcerpt,
+            location:
+              preview.location ??
+              ({ type: "pdf", page: preview.page, quote: uniqueExcerpt } as const),
+          },
+        ]
+      : [];
+
+    let question = `请结合论文上下文解读预览窗口中的内容（${headerTitle}），区分原文证据与补充说明。`;
+    if (preview.previewKind === "table") {
+      question = `请以经管学术审稿视角解读这张表格（${headerTitle}）：\n1. 明确被解释变量（Dependent Variable）与核心解释变量（Key Regressor / Treatment）；\n2. 梳理各列（Column）的模型设定差异、控制变量、固定效应（Fixed Effects）与标准误聚类层级；\n3. 解读核心系数的方向、统计显著性与经济含义，并指出表注中的关键细节。`;
+    } else if (preview.previewKind === "figure") {
+      question = `请结合经管研究视角解读这张图形（${headerTitle}）：\n1. 说明横纵轴指标、样本分组与置信区间含义（若为事件研究/平行趋势图，请重点检查事前平行趋势与处理后动态效应）；\n2. 概括图形呈现的核心经验证据或理论数值特征。`;
+    } else if (
+      preview.previewKind === "theory" ||
+      preview.previewKind === "equation"
+    ) {
+      question = `请深入浅出地解读该${preview.previewKind === "equation" ? "核心公式" : "理论命题/定理"}（${headerTitle}）：\n1. 逐项说明关键符号、参数设定与成立前提；\n2. 用直观的经济学/管理学语言阐明背后的核心权衡（Trade-off）与直觉机制；\n3. 说明它在全文论证链条中的作用。`;
+    }
+
+    setRight(true);
+    setRightTab("ai");
+    void send(question, quoteItems, false, attachedImages, true);
+  };
   // EPUB paragraphs offer the PDF block actions; image blocks are served as
   // PNG under the same block image path.
   const epubBlockAction = (block: EPUBReadingBlock, action: PDFBlockAction) => {
@@ -1925,6 +1985,7 @@ export function Workspace({
             toast.error(String(error)),
           )
         }
+        onAskAI={askPreviewAI}
         renderKey={`${theme.mode}:${theme.pdfDarkContrast}`}
       />
       {active && previewImage && (

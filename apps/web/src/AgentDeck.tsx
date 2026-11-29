@@ -580,20 +580,25 @@ export function AgentDeck({
               data-tour="agent-deck"
               className="agent-deck-window pointer-events-none absolute inset-y-0 left-1/2 w-[min(560px,calc(100%-3rem))] -translate-x-1/2"
               data-spread={(spread && !panel) || undefined}
+              data-scrollable={n > 2 || undefined}
               style={{
                 width: Math.min(origin.width, window.innerWidth - 48),
-                ["--deck-edge" as string]: `${(n * step) / 2 - 24}px`,
+                ["--deck-edge" as string]: `${Math.max(96, (n * step) / 2 - 24)}px`,
               }}
               onKeyDown={keys}
             >
-              <div
-                className="agent-deck-edge agent-deck-edge-top"
-                aria-hidden="true"
-              />
-              <div
-                className="agent-deck-edge agent-deck-edge-bottom"
-                aria-hidden="true"
-              />
+              {n > 2 && (
+                <>
+                  <div
+                    className="agent-deck-edge agent-deck-edge-top"
+                    aria-hidden="true"
+                  />
+                  <div
+                    className="agent-deck-edge agent-deck-edge-bottom"
+                    aria-hidden="true"
+                  />
+                </>
+              )}
               {items.map((item, i) => {
                 const d = spread && !panel ? offset(i, position) : 0;
                 const hidden = Math.abs(d) > n / 2;

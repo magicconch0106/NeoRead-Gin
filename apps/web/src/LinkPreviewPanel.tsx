@@ -5,7 +5,7 @@ import {
   useState,
   type PointerEvent as ReactPointerEvent,
 } from "react";
-import { ArrowUpRight, Grip, Minus, Pin, Plus, X } from "lucide-react";
+import { ArrowUpRight, Grip, Minus, Pin, Plus, Sparkles, X } from "lucide-react";
 import type { DocumentLocation, LinkPreview } from "@neoread/core";
 import { Button } from "@neoread/ui/components/button";
 import { Popover, PopoverContent } from "@neoread/ui/components/popover";
@@ -65,11 +65,13 @@ export function LinkPreviewPanel({
   preview,
   onDismiss,
   onNavigate,
+  onAskAI,
   renderKey = "",
 }: {
   preview: LinkPreview | null;
   onDismiss: () => void;
   onNavigate: (location: DocumentLocation) => void;
+  onAskAI?: (preview: LinkPreview) => void;
   renderKey?: string;
 }) {
   const [current, setCurrent] = useState(preview);
@@ -218,6 +220,17 @@ export function LinkPreviewPanel({
   };
   const actions = (
     <>
+      {onAskAI && current.previewKind !== "citation" && (
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          title="询问 AI 解读"
+          aria-label="询问 AI 解读"
+          onClick={() => onAskAI(current)}
+        >
+          <Sparkles />
+        </Button>
+      )}
       {!pinned && (
         <Button
           variant="ghost"

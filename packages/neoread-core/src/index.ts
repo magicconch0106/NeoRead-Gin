@@ -465,6 +465,13 @@ export interface PDFSentenceLink {
   sentenceIndexes: number[];
 }
 /** The target region of a hovered internal PDF link, rendered as an image. */
+export type LinkPreviewKind =
+  | "figure"
+  | "table"
+  | "theory"
+  | "equation"
+  | "citation";
+
 export interface LinkPreview {
   /** The link's rectangle in viewport coordinates. */
   anchor: { left: number; top: number; width: number; height: number };
@@ -476,6 +483,11 @@ export interface LinkPreview {
   title?: string;
   /** Optional selectable text summary (e.g. full bibliography entry). */
   captionText?: string;
+  /** Semantic category for AI interpretation prompts. */
+  previewKind?: LinkPreviewKind;
+  /** Optional primary PDFBlock ID and image block IDs associated with this preview. */
+  targetBlockId?: string;
+  imageBlockIds?: string[];
   /** Opens directly as a non-modal floating corner window. */
   autoPin?: boolean;
   /** Exact target for the preview's explicit navigation control. */
@@ -488,6 +500,9 @@ export interface PDFPreviewRegionOptions {
   bounds: PDFBlock["bounds"];
   title?: string;
   captionText?: string;
+  previewKind?: LinkPreviewKind;
+  targetBlockId?: string;
+  imageBlockIds?: string[];
   location?: PDFLocation;
   autoPin?: boolean;
   textHint?: { surname: string; year: string };

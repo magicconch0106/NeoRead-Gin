@@ -2082,7 +2082,7 @@ kbd {
     opacity 420ms,
     box-shadow 200ms;
 }
-.agent-deck-window[data-spread] {
+.agent-deck-window[data-spread][data-scrollable] {
   mask-image: linear-gradient(to bottom, transparent calc(50% - var(--deck-edge)), black calc(50% - var(--deck-edge) + 90px), black calc(50% + var(--deck-edge) - 90px), transparent calc(50% + var(--deck-edge)));
 }
 .agent-deck-edge {
@@ -2095,7 +2095,7 @@ kbd {
   pointer-events: none;
   backdrop-filter: blur(6px);
 }
-.agent-deck-window[data-spread] .agent-deck-edge { display: block; }
+.agent-deck-window[data-spread][data-scrollable] .agent-deck-edge { display: block; }
 .agent-deck-edge-top {
   top: calc(50% - var(--deck-edge));
   mask-image: linear-gradient(to bottom, black, transparent);

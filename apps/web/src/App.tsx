@@ -13,7 +13,6 @@ import {
   PanelLeft,
   Command,
   X,
-  Tags,
   CheckSquare,
   Check,
   CirclePlus,
@@ -60,7 +59,7 @@ import { PaperLibrary } from "./papers/PaperLibrary";
 import { PaperSidebar } from "./papers/PaperSidebar";
 import { usePaperUI } from "./papers/state";
 import { ImportPaperDialog } from "./papers/ImportPaperDialog";
-import { LibraryModeSwitcher, libraryModes } from "./LibraryModeSwitcher";
+import { libraryModes } from "./LibraryModeSwitcher";
 import { Settings } from "./Settings";
 import { DocumentTabs, ReadingWorkspaces } from "./DocumentTabs";
 import { flushProgress } from "./progress";
@@ -550,7 +549,6 @@ export function App() {
               inert={!nav}
             >
               <div className="window-drag-handle" aria-hidden="true" />
-              <LibraryModeSwitcher mode={mode} onChange={switchMode} />
               <Button
                 className="w-full justify-between"
                 variant="outline"
@@ -578,12 +576,6 @@ export function App() {
                       label: papers ? "全部论文" : "全部图书",
                       icon: Library,
                       count: documents.length,
-                    },
-                    {
-                      id: "tags",
-                      label: "标签看板",
-                      icon: Tags,
-                      count: undefined,
                     },
                     {
                       id: "favorites",
@@ -635,6 +627,18 @@ export function App() {
                   <span>
                     {busy ? "导入中…" : papers ? "导入论文" : "导入文档"}
                   </span>
+                </Button>
+                <Button
+                  variant="ghost"
+                  className="nav-item"
+                  onClick={() => switchMode(papers ? "books" : "papers")}
+                >
+                  {papers ? (
+                    <BookOpen className="size-4" />
+                  ) : (
+                    <Library className="size-4" />
+                  )}
+                  <span>{papers ? "切换到图书库" : "返回论文库"}</span>
                 </Button>
                 <Button
                   data-tour="open-settings"
