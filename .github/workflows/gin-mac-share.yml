@@ -10,7 +10,7 @@ on:
       source-ref:
         description: "Gin tag or branch to package"
         required: true
-        default: "v0.10.1-gin.7"
+        default: "v0.10.1-gin.8"
         type: string
       mac-only:
         description: "Build Apple Silicon macOS installer only"

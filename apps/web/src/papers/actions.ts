@@ -307,12 +307,16 @@ export async function importReference(ref: string, target = "") {
 export async function lookupPaper(doc: Document, byTitle = false) {
   try {
     const updated = await api.lookupMetadata(doc.id, byTitle);
+    const target = updated?.id ? updated : doc;
     if (
-      updated?.id &&
-      (!updated.metadata?.creators?.length || !updated.metadata?.date)
+      !target.metadata?.creators?.length ||
+      !target.metadata?.date ||
+      !target.metadata?.venue ||
+      /^working\s+paper$/i.test(target.metadata.venue)
     ) {
-      await enrichWorkingPaperFromPDF(updated, {
+      await enrichWorkingPaperFromPDF(target, {
         repairMangledCreators: true,
+        forceLookup: true,
       }).catch(() => false);
     }
     await refreshLibrary().catch(() => {});
@@ -321,10 +325,11 @@ export async function lookupPaper(doc: Document, byTitle = false) {
     try {
       const enriched = await enrichWorkingPaperFromPDF(doc, {
         repairMangledCreators: true,
+        forceLookup: true,
       });
       if (enriched) {
         await refreshLibrary().catch(() => {});
-        toast.success("已从预印本首页识别作者、年份与出处");
+        toast.success("已补全作者、年份与期刊出处信息");
         return;
       }
     } catch {

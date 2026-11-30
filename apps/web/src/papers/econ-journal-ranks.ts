@@ -1054,6 +1054,8 @@ const ECON_JOURNALS: EconJournalEntry[] = [
 function normalizeJournalKey(raw: string): string {
   return raw
     .trim()
+    .replace(/&amp;/gi, "&")
+    .replace(/&#38;/g, "&")
     .replace(/^[《「『"']+|[》」』"']+$/g, "")
     .toLowerCase()
     .replace(/^the\s+/i, "")

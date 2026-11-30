@@ -3,9 +3,12 @@ import type { PDFBlock } from "@neoread/core";
 import { paper } from "./fixtures";
 import {
   buildWorkingPaperPatch,
+  collapseSmallCapsSpacing,
   extractWorkingPaperMetadata,
   isMangledCreators,
   isPreprintVenueOrDOI,
+  lookupPublishedMetadataFromCrossref,
+  normalizeAcademicTitle,
   splitAuthorStringToCreators,
 } from "./working-paper-metadata";
 
@@ -170,6 +173,152 @@ it("splits multi-author paste strings and repairs mangled single-blob creators w
       ],
       date: "2025-02-24",
       venue: "Working Paper",
+    },
+  });
+});
+
+it("parses LaTeX small-caps authors with inline affiliations/emails and upgrades published papers via Crossref", async () => {
+  expect(
+    collapseSmallCapsSpacing("I NFORMATION D ESIGN OF O NLINE P LATFORMS *"),
+  ).toBe("INFORMATION DESIGN OF ONLINE PLATFORMS *");
+  expect(
+    normalizeAcademicTitle("I NFORMATION D ESIGN OF O NLINE P LATFORMS *"),
+  ).toBe("Information Design of Online Platforms");
+
+  const smallCapsBlocks: PDFBlock[] = [
+    block("p1-b1", 1, "doc_title", "I NFORMATION D ESIGN OF O NLINE P LATFORMS *"),
+    block(
+      "p1-b2",
+      1,
+      "text",
+      "T. T ONY K E Chinese University of Hong Kong tonyke@cuhk.edu.hk",
+    ),
+    block(
+      "p1-b3",
+      1,
+      "text",
+      "S ONG L IN Hong Kong University of Science and Technology mksonglin@ust.hk",
+    ),
+    block(
+      "p1-b4",
+      1,
+      "text",
+      "M ICHELLE Y. L U China Europe International Business School michellelu@ceibs.edu",
+    ),
+    block("p1-b5", 1, "text", "February 2023"),
+    block("p2-b1", 2, "doc_title", "I NFORMATION D ESIGN OF O NLINE P LATFORMS"),
+    block("p2-b2", 2, "paragraph_title", "A BSTRACT"),
+    block(
+      "p2-b3",
+      2,
+      "abstract",
+      "We consider the strategic use of information by an online platform to both guide consumers' search through product recommendations and influence sellers' targeted advertising.",
+    ),
+  ];
+
+  const local = extractWorkingPaperMetadata(smallCapsBlocks);
+  expect(local.title).toBe("Information Design of Online Platforms");
+  expect(local.creators).toEqual([
+    { given: "T. Tony", family: "Ke" },
+    { given: "Song", family: "Lin" },
+    { given: "Michelle Y.", family: "Lu" },
+  ]);
+  expect(local.affiliation).toBe(
+    "Chinese University of Hong Kong; Hong Kong University of Science and Technology; China Europe International Business School",
+  );
+  expect(local.date).toBe("2023-02");
+
+  // Mock Crossref response with journal-article, proceedings-article, posted-content, and unrelated paper
+  const mockFetch = (async () =>
+    new Response(
+      JSON.stringify({
+        message: {
+          items: [
+            {
+              title: ["Information Design of Online Platforms"],
+              DOI: "10.1145/3580507.3597770",
+              type: "proceedings-article",
+              "container-title": [
+                "Proceedings of the 24th ACM Conference on Economics and Computation",
+              ],
+              issued: { "date-parts": [[2023, 7, 7]] },
+              author: [
+                { given: "T. Tony", family: "Ke" },
+                { given: "Song", family: "Lin" },
+                { given: "Michelle Y.", family: "Lu" },
+              ],
+            },
+            {
+              title: ["Information Design of Online Platforms"],
+              DOI: "10.1287/mnsc.2025.03083",
+              type: "journal-article",
+              "container-title": ["Management Science"],
+              issued: { "date-parts": [[2026, 6, 15]] },
+              author: [
+                { given: "T. Tony", family: "Ke" },
+                { given: "Song", family: "Lin" },
+                { given: "Michelle Y.", family: "Lu" },
+              ],
+            },
+          ],
+        },
+      }),
+      { status: 200 },
+    )) as unknown as typeof fetch;
+
+  const cr = await lookupPublishedMetadataFromCrossref(
+    local.title!,
+    local.creators,
+    mockFetch,
+  );
+  expect(cr).toMatchObject({
+    title: "Information Design of Online Platforms",
+    itemType: "journal",
+    venue: "Management Science",
+    doi: "10.1287/mnsc.2025.03083",
+    date: "2026-06-15",
+    fromCrossref: true,
+  });
+
+  // Verify existing polluted document gets auto-repaired completely
+  const existingBroken = paper({
+    id: "22192abf",
+    title: "INFORMATION DESIGN OF ONLINE PLATFORMS",
+    metadata: {
+      itemType: "preprint",
+      creators: [],
+      date: "2023-02",
+      venue: "Working Paper",
+      affiliation:
+        "T. T ONY K E Chinese University of Hong Kong tonyke@cuhk.edu.hk; S ONG L IN Hong Kong University of Science and Technology mksonglin@ust.hk",
+      sources: {
+        itemType: "manual",
+        venue: "manual",
+        affiliation: "manual",
+        date: "manual",
+      },
+    },
+  });
+
+  const repaired = buildWorkingPaperPatch(existingBroken, {
+    ...local,
+    ...cr,
+    affiliation: local.affiliation,
+  });
+  expect(repaired).toMatchObject({
+    title: "Information Design of Online Platforms",
+    metadata: {
+      itemType: "journal",
+      venue: "Management Science",
+      doi: "10.1287/mnsc.2025.03083",
+      date: "2026-06-15",
+      creators: [
+        { given: "T. Tony", family: "Ke" },
+        { given: "Song", family: "Lin" },
+        { given: "Michelle Y.", family: "Lu" },
+      ],
+      affiliation:
+        "Chinese University of Hong Kong; Hong Kong University of Science and Technology; China Europe International Business School",
     },
   });
 });

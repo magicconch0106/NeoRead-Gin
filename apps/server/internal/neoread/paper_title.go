@@ -138,6 +138,11 @@ func (s *Server) autoPaperLookup(ctx context.Context, id string, preserveManual 
 	updated, err := s.applyFound(id, PaperMetadata{}, title, "ai", "notFound")
 	if err == nil {
 		s.diagnosticEvent(slog.LevelInfo, "paper.title.ai", "documentId", id, "outcome", "success")
+		if found, lookupErr2 := s.lookupScholar(ctx, id, scholar.Identifiers{Title: title}); lookupErr2 == nil && strings.TrimSpace(found.Title) != "" {
+			if mergedDoc, mergeErr := s.applyFound(id, fromScholar(found), found.Title, "lookup", "done"); mergeErr == nil {
+				return mergedDoc, nil
+			}
+		}
 	}
 	return updated, err
 }

@@ -1,6 +1,6 @@
 # NeoRead Gin 个人版
 
-基于 [cynicalight/NeoRead](https://github.com/cynicalight/NeoRead) 的 **v0.10.0**，保留原项目结构、第三方来源与许可文件。个人版本号：**0.10.1-gin.7**。
+基于 [cynicalight/NeoRead](https://github.com/cynicalight/NeoRead) 的 **v0.10.0**，保留原项目结构、第三方来源与许可文件。个人版本号：**0.10.1-gin.8**。
 
 ## 本版调整
 
